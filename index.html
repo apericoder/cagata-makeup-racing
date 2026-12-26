@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#170e32">
+<title>CAGATA MAKEUP: Lipstick Rally</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./portrait.js"></script>
+<script defer src="./art.js"></script>
+<script defer src="./race.js"></script>
+<script defer src="./main.js"></script>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<header>
+<div id="record"></div>
+<div class="tools"><button id="audio" aria-label="Audio"></button><button id="help" aria-label="Come si gioca">?</button></div>
+</header>
+<main id="home" hidden>
+<h1 aria-label="Cagata Makeup: Lipstick Rally"></h1>
+<div id="poster" aria-label="La diva allo specchio e la monoposto rossetto" role="img"></div>
+<nav>
+<button class="big yellow" id="rally">Rally completo</button>
+<button class="big red" id="single">Prova singola</button>
+<button class="big purple" id="versus">1 vs 1</button>
+</nav>
+</main>
+<footer><span><kbd>↑</kbd> <kbd>↓</kbd> Scegli</span><span><kbd>Invio</kbd> Conferma</span></footer>
+<section id="game" hidden>
+<div id="hud"><button id="pause" aria-label="Pausa"></button><div id="stage"></div><div id="timer"></div><button id="sound" aria-label="Audio"></button></div>
+<div id="road"><canvas id="screen" aria-label="Pista sul viso della diva"></canvas><div id="position" hidden></div><div id="message"></div></div>
+<div id="controls"><button data-key="left" aria-label="Sinistra">◀</button><button data-key="right" aria-label="Destra">▶</button><button data-key="drift" class="red">Drift</button></div>
+</section>
+<dialog id="panel" aria-labelledby="heading"></dialog>
+</body>
+</html>
