@@ -79,7 +79,7 @@ function startRace(n,driver,level,rival,tint){
   driver.layers[n]=layer
   const r={tr,n,driver,level,rival,tint:[tints[tint],'#221336','#fc436e','#683048'][n],layer,
     s:0,v:0,side:0,rotation:tr.pose(0).rot,time:0,height:0,jump:null,slip:0,flash:0,
-    intro:3,finish:0,ai:0,aiSide:-Math.max(3.2,w*.36),hit:0,drops:[],power:-1,ttl:0,
+    intro:3,finish:0,gap:0,splits:[0],ai:0,aiSide:-Math.max(3.2,w*.36),hit:0,drops:[],power:-1,ttl:0,
     text:'',notice:0,objects:[],particles:[],nextBlink:4,event:0,nextEvent:level===2?3.2:6,
     prev:null,warning:'',blink:0}
   function put(type,f,side,extra={}){
@@ -195,10 +195,18 @@ function events(r,dt,drift){
 function opponent(r,dt,curve,drift){
   const {tr,level}=r,w=tr.width
   const lead=r.s-r.ai
-  r.ai=Math.min(tr.length,r.ai+dt*tr.speed*clamp(1.02+.1*level+lead*.058,.67,1.58))
+  // Il Tarocco scatta al via, frena prima delle curve e reagisce al distacco.
+  const next=angleDiff(tr.pose(r.ai+6).rot,tr.pose(r.ai-2).rot)
+  const pace=1+level*.12
+  const charge=r.time<1.6?.46:0
+  const brake=Math.min(.29,Math.abs(next)*.31)
+  const target=.955+.019*level+charge-brake+.09*Math.sin(r.time*1.7)
+  const speed=tr.speed*pace*clamp(target+lead/tr.speed*.52,.64,1.58)
+  r.ai=Math.min(tr.length,r.ai+dt*speed)
+  if(r.ai===tr.length&&r.cpuTime===undefined)r.cpuTime=r.time
   let lane=Math.abs(curve)>.32?r.side:Math.cos(r.time*1.65)*w*.46
   r.aiSide+=(lane-r.aiSide)*dt*3
-  if(!r.jump&&r.power!==0&&r.hit<=0&&Math.abs(curve)>.26&&Math.abs(lead)<3&&Math.abs(r.aiSide-r.side)<Math.max(3.5,w*.36)){
+  if(!r.jump&&r.power!==0&&r.time>1&&r.hit<=0&&Math.abs(curve)>.26&&Math.abs(lead)<3&&Math.abs(r.aiSide-r.side)<Math.max(3.5,w*.36)){
     if(!drift){
       r.v=(r.side>=r.aiSide?1:-1)*w*4
       notify(r,'Sportellata!',155);r.driver.bumps++
@@ -235,7 +243,7 @@ function tickRace(r,dt,steer,drift){
   events(r,dt,drift)
   const old=r.s
   const curve=angleDiff(tr.pose(r.s+3).rot,tr.pose(r.s-3).rot)
-  if(r.rival)opponent(r,dt,curve,drift)
+  if(r.rival&&!r.cpuTime)opponent(r,dt,curve,drift)
   let rough=n===2
   for(let obj of [...r.objects,...r.drops]){
     if(obj.used||r.jump)continue
@@ -266,7 +274,18 @@ function tickRace(r,dt,steer,drift){
   // Avanzamento lungo la tangente, sterzo e inerzia lungo la normale.
   const icy=r.slip>0
   let speed=tr.speed*(1+level*.12)*(drift?.68:1)*(r.power===2?1.56:1)*(Math.abs(r.side)>w*.55?.75:1)
+  if(drift&&Math.abs(curve)>.22)r.boost=.65
+  if(r.boost>0){
+    if(!drift)speed*=1.24
+    r.boost-=dt
+  }
   r.s=Math.min(tr.length,r.s+speed*dt)
+  if(r.rival){
+    // Tempi di passaggio del primo ogni decimo di unità della pista.
+    const first=Math.floor(Math.max(r.ai,r.s)*10)
+    while(r.splits.length<=first)r.splits.push(r.time)
+    r.gap=r.time-r.splits[Math.floor(Math.min(r.ai,r.s)*10)]
+  }
   const damp=icy?1.6:drift?7:6.5
   let force=steer*10-curve*(drift?2.45:6+level*1.5)-r.side/w*(drift?4:3)
   r.v+=(force*w*(icy?.38:1)-damp*r.v)*dt
@@ -283,9 +302,10 @@ function tickRace(r,dt,steer,drift){
   r.flash-=dt
   let pos=tr.pose(r.s,r.side+(rough?Math.sin(r.s*9)*w*.07:0))
   paint(r,pos,landing,drift)
+  if(r.chase)recordMark(r,drift,landing)
   if(n===1&&r.s>tr.length-9&&drift&&Math.abs(r.side)<w*.4)r.driver.wing=true
   if((rough||drift||r.power===2)&&!r.jump&&Math.floor(r.s*4)!==Math.floor(old*4)){
-    r.particles.push({...pos,life:.46,color:r.power===2?lemon:rough?'#ffdab7':'white',vx:Math.random()*5-2.5})
+    r.particles.push({...pos,s:r.s,side:r.side,life:.46,color:r.power===2?lemon:rough?'#ffdab7':'white',vx:Math.random()*5-2.5})
   }
   for(const a of r.particles){a.life-=dt;a.x+=dt*a.vx;a.y-=dt*2}
   r.particles=r.particles.filter(a=>a.life>0)
@@ -349,11 +369,12 @@ function drawObject(g,obj){
   g.restore()
 }
 function makeup(g,driver){
+  const opacity=g.globalAlpha
   driver.layers.forEach((canvas,i)=>{
-    g.globalAlpha=i===2?.52:.94
+    g.globalAlpha=opacity*(i===2?.52:.94)
     g.drawImage(canvas,0,0,240,240)
   })
-  g.globalAlpha=1
+  g.globalAlpha=opacity
 }
 function scene(g,r,pose){
   g.imageSmoothingEnabled=false
@@ -398,8 +419,21 @@ function drawRace(canvas,r,drift){
   g.rotate((r.finalAngle??rotation)*(1-t))
   g.translate(-pt.x*(1-t)-120*t,-pt.y*(1-t)-123*t)
   let pose=r.finish>1.3?'wink':r.blink?'blink':'normal'
-  scene(g,r,pose)
-  if(!r.finish){
+  if(r.chase&&t<1){
+    g.restore()
+    chaseView(g,r,drift)
+    g.save()
+    if(t>0){
+      g.globalAlpha=t
+      b(0,0,w,h,'#30164b')
+      const scale=Math.min(w/315,h/306)*(2.6-1.6*t)
+      g.translate(w/2,h/2)
+      g.scale(scale,scale)
+      g.translate(-120,-123)
+      scene(g,r,pose)
+    }
+  }else scene(g,r,pose)
+  if(!r.finish&&!r.chase){
     guides(g,r)
     makeup(g,r.driver)
     for(let a of r.particles)star(a.x,a.y,a.life*1.6,a.color)
@@ -417,7 +451,7 @@ function drawRace(canvas,r,drift){
     if(r.rival&&r.ai<tr.length)kartAt(tr.pose(r.ai,r.aiSide),true)
     kartAt(car,false,r.height)
     if(r.flash>0)o(car.x,car.y,4,4,'#fff4')
-  }else if(t>.85){
+  }else if(r.finish&&t>.85){
     for(let i=0;i<10;i++)star(120+Math.cos(i*1.86)*105,124+Math.sin(i*1.86)*106,5+Math.sin(r.finish*7+i)*4,i%2?lemon:'white')
   }
   g.restore()
@@ -441,9 +475,9 @@ function drawRace(canvas,r,drift){
   }
   if(!r.finish&&r.intro<2){
     // Mappa nello spazio del volto.
-    g.save();g.translate(w*.032,h-w*.263);g.scale(w*.001,w*.001)
+    g.save();g.translate(w*.032,h-w*.225);g.scale(w*.00082,w*.00082)
     b(-4,-4,241,241,ink);b(0,0,233,233,'#491857')
-    g.drawImage(faces[pose],0,0,233,233)
+    g.drawImage(faces[pose],0,0,240,240)
     g.strokeStyle=ink;g.lineWidth=7;g.stroke(tr.route)
     g.strokeStyle=lemon;g.lineWidth=4;g.stroke(tr.route)
     if(r.rival){let a=tr.pose(r.ai);o(a.x,a.y,9,9,'#adff22',ink,3)}

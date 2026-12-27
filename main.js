@@ -78,7 +78,7 @@ function init(){
 document.fonts.load('13px Rally').then(init)
 
 let mode='rally',index=0,turn=0,drivers=[],race=null,paused=false
-let level=0,rival=false,tint=0
+let level=0,rival=read('cpu')!=='0',tint=0,chase=read('camera')!=='alto'
 let keys=new Set(),pointers=new Map()
 const driveButtons=[...document.querySelectorAll('#controls button')]
 const screenCanvas=$('#screen'),msg=$('#message')
@@ -117,10 +117,12 @@ function settings(){
   let html=mode==='versus'?'<p>Due piloti, quattro prove a testa. Passatevi il telefono a ogni tappa. Vince il voto più alto!</p>':
     mode==='single'?'<h3>'+tr.zone+'</h3>':'<p>Quattro prove, un solo viso. Ogni sbavatura resta fino allo specchio finale!</p>'
   html+=`<h3>Difficoltà</h3><div class="row">${['Pista asciutta','Brivido','Caos'].map((v,i)=>button('diff'+i,v,i===level?'selected':'')).join('')}</div>
-    ${button('rival','Il Rossetto Tarocco '+(rival?'ON':'OFF'))}
+    ${button('rival','Tarocco • CPU '+(rival?'ON':'OFF'))}
+    ${button('camera',chase?'Vista da dietro':'Vista dall’alto')}
     <span class="small">Record ${modes[mode]} ${read('best-'+(mode==='single'?index:mode))??'--'}</span>
     ${button('next','Continua','big yellow')}${back}`
-  const actions={back:mode==='single'?choose:menu,next:brief,rival:()=>{rival=!rival;settings();$('#rival').focus()}}
+  const actions={back:mode==='single'?choose:menu,next:brief,rival:()=>{rival=!rival;save('cpu',+rival);settings();$('#rival').focus()}}
+  actions.camera=()=>{chase=!chase;save('camera',chase?'dietro':'alto');settings();$('#camera').focus()}
   for(let i=0;i<3;i++)actions['diff'+i]=()=>{level=i;settings();$('#diff'+i).focus()}
   modal(mode==='single'?tr.name:modes[mode],html,actions)
 }
@@ -134,7 +136,7 @@ function brief(){
   modal(tr.name,`<h3>${lead}Prova ${index+1}/4 • ${tr.zone}</h3>
     <canvas id="preview" width="240" height="240" style="width:min(43vw,22vh);margin:auto;background:#573694;border-radius:12px"></canvas>
     <p>${tr.tip}</p>${index?'':color}
-    <p>Accelera da sola! Usa le frecce per sterzare. Tieni Drift o spazio per stringere le curve.</p>
+    <p>Accelera da sola! Usa le frecce per sterzare. Tieni Drift o spazio in curva e rilascia per scattare.</p>
     ${button('next','Parti!','big yellow')}${actions.back?back:''}`,actions)
   const g=$('#preview').getContext('2d')
   g.drawImage(faces.normal,0,0);makeup(g,drivers[turn])
@@ -142,7 +144,7 @@ function brief(){
   g.lineWidth=1.6;g.strokeStyle=ink;g.setLineDash([3,3]);g.stroke(routes[index].route)
 }
 $('#help').onclick=()=>modal('Come si gioca',`
-  <p>Segui le frecce e copri la pista. Il kart accelera e segue le curve. Sterza per centrare la linea. Drift rallenta, stringe la curva e ti protegge quando appare un avviso.</p>
+  <p>Segui la pista e batti il Rossetto Tarocco. Il kart accelera e segue le curve. Sterza per centrare la linea. Drift rallenta, stringe la curva e ti protegge quando appare un avviso.</p>
   <h3>Occhio alla pelle</h3>
   <p>Salta sui brufoletti a freccia. Evita i nei scuri e la crema azzurra. Sui pori si balla! Il Tarocco ti spinge e perde crema, ma non colora.</p>
   <h3>Bonus a contatto</h3>
@@ -151,7 +153,7 @@ $('#help').onclick=()=>modal('Come si gioca',`
   <p>Frecce o A/D per sterzare, spazio per il drift, P o Esc per la pausa, M per l’audio.</p>
   ${button('back','Ho capito','big yellow')}`,{back:menu})
 function resizeRoad(){
-  const scale=Math.min(2,devicePixelRatio)
+  const scale=Math.min(chase?1.35:2,devicePixelRatio)
   screenCanvas.width=Math.round(screenCanvas.clientWidth*scale)
   screenCanvas.height=Math.round(screenCanvas.clientHeight*scale)
   if(race)drawRace(screenCanvas,race,false)
@@ -162,6 +164,8 @@ function start(){
   home.hidden=$('header').hidden=$('footer').hidden=true
   game.hidden=false
   race=startRace(index,drivers[turn],level,rival,tint)
+  game.classList.toggle('chase',chase)
+  if(chase)prepareChase(race)
   race.sprite=vehicle(index,false,race.tint);race.foe=vehicle(0,true)
   resizeRoad()
   $('#stage').textContent=(mode==='versus'?'P'+(turn+1)+' ':'')+trials[index].name
@@ -231,12 +235,15 @@ function loop(now){
     drawRace(screenCanvas,r,drift)
     $('#timer').textContent=timeLabel(r.time)
     $('#position').hidden=!r.rival||!!r.finish||!!r.intro
-    if(r.rival)$('#position').textContent=r.s>=r.ai?'1/2':'2/2'
+    if(r.rival){
+      const margin=r.gap<.05?'Testa a testa':(r.s>=r.ai?'Vantaggio ':'Ritardo ')+timeLabel(r.gap)
+      $('#position').textContent=(r.s>=r.ai?'1°':'2°')+' / 2   '+margin
+    }
     msg.className=r.intro?'go':r.warning&&!r.finish?'warn':''
     let alert=r.warning||(r.notice>0?r.text:r.power>=0?effects[r.power]+' '+Math.ceil(r.ttl):'')
     if(!alert&&r.n===3&&r.s>r.tr.length/2-36&&r.s<r.tr.length/2-18)alert='Centra la rampa!'
     if(!alert&&r.n===1&&r.s>r.tr.length-15)alert='Codina! Drift!'
-    msg.textContent=r.finish?'Traguardo!':r.intro?Math.ceil(r.intro):r.time<.5?'Via!':alert
+    msg.textContent=r.finish?(r.rival?(r.cpuTime?'Vince il Tarocco!':'Hai vinto!'):'Traguardo!'):r.intro?Math.ceil(r.intro):r.time<.5?'Via!':alert
     if(r.finish>2.65){endStage();return}
   }
   requestAnimationFrame(loop)
@@ -282,13 +289,17 @@ function results(){
   const pic=polaroid(stats)
   let title='Voto '+score+'/100'
   if(stats.length===2)title=stats[0].score===stats[1].score?'Pareggio!':'Vince il pilota '+(stats[0].score===score?1:2)
+  if(rival&&stats.length===1){
+    const delta=2*drivers[0].passes-(mode==='single'?1:4)
+    title=delta>0?'Hai vinto!':delta<0?'Vince il Tarocco':'Pari col Tarocco'
+  }
   let key='best-'+(mode==='single'?index:mode)
   const best=score>Number(read(key)||-1)
   if(best)save(key,score)
   if(score>Number(read('best')||-1))save('best',score)
   const line=score>=85?'Gli specchi chiedono il bis!':score>=65?'Da lontano è alta moda. Da molto lontano.':'La diva ha appena licenziato lo specchio.'
   modal(title,`<div id="print"></div><h3>${best?'Nuovo record! ':''}${line}</h3>
-    ${stats.map((s,i)=>`<p>${stats.length>1?'P'+(i+1)+' • ':''}${s.precision}% precisione · ${s.coverage}% copertura<br>${timeLabel(s.seconds)} · ${s.badge} ${s.bonus>0?'+':''}${s.bonus||''}${rival?' · Tarocco battuto '+drivers[i].passes+'/'+(mode==='single'?1:4):''}</p>`).join('')}
+    ${stats.map((s,i)=>`<p>${stats.length>1?'P'+(i+1)+' • ':''}${s.precision}% precisione · ${s.coverage}% copertura<br>${timeLabel(s.seconds)} · ${s.badge} ${s.bonus>0?'+':''}${s.bonus||''}${rival?' · Tu '+drivers[i].passes+' - '+((mode==='single'?1:4)-drivers[i].passes)+' CPU':''}</p>`).join('')}
     ${button('download','Scarica Polaroid','big yellow')}${button('menu','Menu principale','purple')}`,{
       menu,download:()=>{
         const a=document.createElement('a')
