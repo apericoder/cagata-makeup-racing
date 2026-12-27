@@ -1,17 +1,17 @@
 // I punti sono espressi nello stesso spazio del ritratto (240 x 240).
 const trials=[
-  {name:'Rossetto',zone:'Labbra',width:7,speed:11,
+  {name:'Rossetto',zone:'Labbra',width:6.5,speed:8,
    tip:'Segui le labbra. Tieni Drift nelle curve e centra la chicane sul labbro superiore.',
-   nodes:[[120,192],[136,189],[151,178],[153,173],[141,171],[130,167],[120,170],[110,167],[98,171],[87,173],[89,178],[104,189],[120,192]]},
-  {name:'Eyeliner',zone:'Palpebre',width:5,speed:8,
+   nodes:[[124,180],[136,176],[146,164],[144,162],[132,161],[124,163],[117,161],[104,163],[100,164],[111,176],[124,180]]},
+  {name:'Eyeliner',zone:'Palpebre',width:4.5,speed:5.7,
    tip:'Tieni Drift al battito di ciglia e sulla codina finale. Sul naso il pennello si solleva da solo.',
-   gap:[105,135],nodes:[[50,104],[63,110],[78,109],[92,112],[104,121],[120,126],[136,121],[148,112],[163,109],[177,110],[187,105],[194,98]]},
-  {name:'Fard',zone:'Zigomi',width:13,speed:15,
+   gap:[109,135],nodes:[[70,100],[82,106],[94,105],[102,107],[111,114],[122,119],[134,114],[141,107],[151,105],[162,106],[170,100],[174,94]]},
+  {name:'Fard',zone:'Zigomi',width:11,speed:11,
    tip:'Spolvera entrambe le guance passando sul naso. Correggi lo sterzo sui pori per non sbavare.',
-   nodes:[[97,148],[83,138],[68,138],[60,146],[71,154],[86,152],[103,144],[120,139],[137,144],[154,152],[169,154],[180,146],[172,138],[157,138],[143,148]]},
-  {name:'Sopracciglia',zone:'Arcata',width:6,speed:10,
+   nodes:[[105,140],[94,131],[82,129],[73,136],[83,144],[99,141],[110,136],[122,134],[134,136],[145,141],[160,144],[170,136],[162,129],[150,131],[139,140]]},
+  {name:'Sopracciglia',zone:'Arcata',width:5.5,speed:7,
    tip:'Centra la rampa gialla prima del naso. Se colori lo spazio fra le arcate, scatta l’Effetto Monociglio!',
-   gap:[105,135],nodes:[[54,96],[71,87],[84,89],[102,96],[120,98],[138,96],[156,89],[169,87],[186,96]]}
+   gap:[109,135],nodes:[[75,92],[83,89],[93,92],[108,100],[122,102],[136,100],[151,91],[160,87],[169,92]]}
 ]
 const tints=['#f41445','#ff34a4','#ff613b','#942574']
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
@@ -55,7 +55,7 @@ function track(def){
   points.forEach(q=>route.lineTo(q.x,q.y))
   let mask=surface(240*RES),m=mask.getContext('2d')
   m.scale(RES,RES);m.strokeStyle='white';m.lineWidth=def.width;m.lineCap='round';m.stroke(route)
-  if(def.gap)m.clearRect(105,0,30,240)
+  if(def.gap)m.clearRect(def.gap[0],0,def.gap[1]-def.gap[0],240)
   const edges=new Path2D()
   for(let j of [-1,1]){
     for(let i=0;i<=length;i+=.4){
@@ -95,7 +95,7 @@ function startRace(n,driver,level,rival,tint){
   put('rough',.052,.05)
   put('rough',.805,.05)
   if(n===3){
-    const s=tr.length/2-18
+    const s=tr.length/2-16
     put('bridge',s/tr.length,0)
   }else put('ramp',n===1?.59:.54,-.14)
   return r
@@ -110,7 +110,7 @@ function jump(r,len){
 }
 function paint(r,pos,landing,drift){
   const {tr,driver}=r
-  if(r.jump||(r.n===1&&pos.x>105&&pos.x<135)){r.prev=null;return}
+  if(r.jump||(r.n===1&&pos.x>tr.gap[0]&&pos.x<tr.gap[1])){r.prev=null;return}
   let last=r.prev||pos
   const wipe=r.power===1, sparkle=r.power===2
   const width=tr.width*(wipe?1.38:sparkle?1.28:drift?.62:.79)*(landing?1.85:1)
@@ -136,7 +136,7 @@ function paint(r,pos,landing,drift){
     if(sparkle)oval(pos.x+width*(Math.random()-.5),pos.y+width*(Math.random()-.5),.24,.24,lemon)
     g.restore()
   }
-  if(!wipe&&r.n===3&&pos.x>108&&pos.x<132&&!driver.mono){
+  if(!wipe&&r.n===3&&pos.x>112&&pos.x<132&&!driver.mono){
     driver.mono=true;notify(r,'Effetto Monociglio! -12',130)
   }
   r.prev=pos
@@ -368,18 +368,27 @@ function drawObject(g,obj){
   }
   g.restore()
 }
-function makeup(g,driver){
+function makeup(g,driver,raw=false){
   const opacity=g.globalAlpha
+  g.save()
   driver.layers.forEach((canvas,i)=>{
-    g.globalAlpha=opacity*(i===2?.52:.94)
+    const alpha=opacity*[.74,.90,.38,.72][i]
+    if(!raw){
+      // Mantiene la grana e i riflessi della pelle sotto il pigmento.
+      g.globalCompositeOperation='multiply'
+      g.globalAlpha=alpha*.57/(1-alpha*.43)
+      g.drawImage(canvas,0,0,240,240)
+      g.globalCompositeOperation='source-over'
+    }
+    g.globalAlpha=alpha*(raw?1:.43)
     g.drawImage(canvas,0,0,240,240)
   })
-  g.globalAlpha=opacity
+  g.restore()
 }
 function scene(g,r,pose){
-  g.imageSmoothingEnabled=false
+  g.imageSmoothingEnabled=true
   g.drawImage(frame,-32,-23)
-  g.drawImage(faces[pose],0,0)
+  g.drawImage(faces[pose],0,0,240,240)
   if(r.finish)makeup(g,r.driver)
 }
 function guides(g,r){
@@ -412,7 +421,11 @@ function drawRace(canvas,r,drift){
   const scale=Math.exp(Math.log(zoom)*(1-t)+Math.log(Math.min(w/315,h/306))*t)
   const rotation=angleDiff(-Math.PI/2,r.rotation)
   if(r.finalAngle===undefined&&r.finish)r.finalAngle=rotation
-  b(0,0,w,h,'#30164b')
+  if(r.gl&&t<1)g.clearRect(0,0,w,h)
+  else{
+    renderCanvas.hidden=true
+    b(0,0,w,h,'#30164b')
+  }
   g.save()
   g.translate(w/2+(r.shake>0?Math.sin(r.time*80)*w*.024:0),h*(.671-.171*t))
   g.scale(scale,scale)

@@ -13,6 +13,9 @@
 <script defer src="./art.js"></script>
 <script defer src="./race.js"></script>
 <script defer src="./chase.js"></script>
+<script defer src="./shaders.js"></script>
+<script defer src="./models.js"></script>
+<script defer src="./studio.js"></script>
 <script defer src="./main.js"></script>
 </head>
 <body>
@@ -33,7 +36,7 @@
 <footer><span><kbd>↑</kbd> <kbd>↓</kbd> Scegli</span><span><kbd>Invio</kbd> Conferma</span></footer>
 <section id="game" hidden>
 <div id="hud"><button id="pause" aria-label="Pausa"></button><div id="stage"></div><div id="timer"></div><button id="sound" aria-label="Audio"></button></div>
-<div id="road"><canvas id="screen" aria-label="Pista sul viso della diva"></canvas><div id="position" hidden></div><div id="message"></div></div>
+<div id="road"><canvas id="studio" hidden aria-hidden="true"></canvas><canvas id="screen" aria-label="Pista sul viso della diva"></canvas><div id="position" hidden></div><div id="message"></div></div>
 <div id="controls"><button data-key="left" aria-label="Sinistra">◀</button><button data-key="right" aria-label="Destra">▶</button><button data-key="drift" class="red">Drift</button></div>
 </section>
 <dialog id="panel" aria-labelledby="heading"></dialog>

@@ -1,6 +1,38 @@
 const $=q=>document.querySelector(q)
 const home=$('#home'),panel=$('#panel'),game=$('#game'), sky=$('#sky')
-let faces={normal:portrait(),wink:portrait('wink'),blink:portrait('blink')}
+let faces,studio
+const renderCanvas=$('#studio')
+renderCanvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  renderCanvas.hidden=true
+  studio=null
+  if(race)race.gl=null
+})
+renderCanvas.addEventListener('webglcontextrestored',()=>{studio=undefined})
+function setupStudio(){
+  if(studio===undefined){
+    try{studio=createStudio(renderCanvas)}
+    catch(e){console.warn('Uso la vista Canvas',e.message);studio=null}
+  }
+  return studio
+}
+async function loadDiva(){
+  const images=await Promise.all(['./diva.webp','./blink.webp'].map(async url=>{
+    const img=new Image()
+    img.src=url
+    await img.decode()
+    return img
+  }))
+  const [normal,blink]=images
+  const wink=surface(normal.width)
+  const g=wink.getContext('2d')
+  g.drawImage(normal,0,0)
+  g.beginPath()
+  g.ellipse(784,572,112,65,-.13,0,Math.PI*2)
+  g.clip()
+  g.drawImage(blink,0,0)
+  return {normal,blink,wink}
+}
 const frame=mirror(),kart=posterKart()
 function skyline(){
   const h=400,w=Math.round(innerWidth*h/innerHeight)
@@ -34,9 +66,11 @@ function skyline(){
   for(let y of [310,313,317,323,332,345,364,391])b(0,y,w,1,y===310?'#ff579f':'#822684')
 }
 function cover(){
-  const c=surface(360,340),{g,box:b,star}=kit(c)
+  const c=surface(720,680),{g,box:b,star}=kit(c)
+  g.scale(2,2)
+  g.imageSmoothingQuality='high'
   g.drawImage(frame,40,1)
-  g.drawImage(faces.wink,72,24)
+  g.drawImage(faces.wink,72,24,240,240)
   for(let [x,y,r] of [[34,51,13],[351,135,9],[29,195,7],[59,229,13],[308,224,10],[323,302,6],[12,257,4],[119,116,6],[280,90,7]])
     star(x,y,r, y%2?'#ffec6e':'white')
   g.save();g.translate(336,0);g.scale(-1,1)
@@ -75,7 +109,12 @@ function init(){
   $('#pause').append(icon('pause'))
   home.hidden=false
 }
-document.fonts.load('13px Rally').then(init)
+Promise.all([document.fonts.load('13px Rally').catch(()=>{}),loadDiva().catch(()=>({
+  normal:portrait('normal',3),blink:portrait('blink',3),wink:portrait('wink',3)
+}))]).then(([,portraits])=>{
+  faces=portraits
+  init()
+})
 
 let mode='rally',index=0,turn=0,drivers=[],race=null,paused=false
 let level=0,rival=read('cpu')!=='0',tint=0,chase=read('camera')!=='alto'
@@ -134,12 +173,13 @@ function brief(){
   if(!turn&&(index===0||mode==='single'))actions.back=settings
   if(!index)tints.forEach((_,i)=>actions['col'+i]=()=>{tint=i;brief();$('#col'+i).focus()})
   modal(tr.name,`<h3>${lead}Prova ${index+1}/4 • ${tr.zone}</h3>
-    <canvas id="preview" width="240" height="240" style="width:min(43vw,22vh);margin:auto;background:#573694;border-radius:12px"></canvas>
+    <canvas id="preview" width="480" height="480" style="width:min(43vw,22vh);margin:auto;background:#573694;border-radius:12px"></canvas>
     <p>${tr.tip}</p>${index?'':color}
     <p>Accelera da sola! Usa le frecce per sterzare. Tieni Drift o spazio in curva e rilascia per scattare.</p>
     ${button('next','Parti!','big yellow')}${actions.back?back:''}`,actions)
   const g=$('#preview').getContext('2d')
-  g.drawImage(faces.normal,0,0);makeup(g,drivers[turn])
+  g.scale(2,2)
+  g.drawImage(faces.normal,0,0,240,240);makeup(g,drivers[turn])
   g.lineWidth=tr.width;g.strokeStyle='#ffde32';g.stroke(routes[index].route)
   g.lineWidth=1.6;g.strokeStyle=ink;g.setLineDash([3,3]);g.stroke(routes[index].route)
 }
@@ -165,8 +205,12 @@ function start(){
   game.hidden=false
   race=startRace(index,drivers[turn],level,rival,tint)
   game.classList.toggle('chase',chase)
+  renderCanvas.hidden=true
   if(chase)prepareChase(race)
-  race.sprite=vehicle(index,false,race.tint);race.foe=vehicle(0,true)
+  else{
+    race.sprite=vehicle(index,false,race.tint)
+    race.foe=vehicle(0,true)
+  }
   resizeRoad()
   $('#stage').textContent=(mode==='versus'?'P'+(turn+1)+' ':'')+trials[index].name
   paused=false
@@ -225,6 +269,14 @@ function timeLabel(seconds){
 function loop(now){
   if(!race)return
   let dt=clamp((now-lastTick)/1000,0,.1)
+  if(!paused&&race.gl&&!race.finish){
+    race.samples=(race.samples||0)+1
+    race.elapsed=(race.elapsed||0)+dt
+    if(race.samples===30){
+      if(race.elapsed>1.05)race.gl.reduce()
+      race.samples=race.elapsed=0
+    }
+  }
   lastTick=now
   if(!paused){
     const r=race,drift=held('drift'),steer=+held('right')-held('left')

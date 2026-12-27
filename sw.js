@@ -1,8 +1,8 @@
 const prefix='lipstick-rally-'+self.registration.scope+'-'
-const cacheName=prefix+'v3'
+const cacheName=prefix+'v4'
 const files=[
   './','./index.html','./style.css','./portrait.js','./art.js','./main.js',
-  './race.js','./chase.js','./manifest.json','./rally.ttf','./icon-192.png','./icon-512.png'
+  './race.js','./chase.js','./studio.js','./models.js','./shaders.js','./diva.webp','./blink.webp','./manifest.json','./rally.ttf','./icon-192.png','./icon-512.png'
 ]
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()))

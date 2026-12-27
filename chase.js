@@ -101,18 +101,22 @@ function sceneryItem(index){
 
 // Il riflesso si muove con il kart. Le coordinate del trucco restano
 // quelle del ritratto, anche quando si inquadra un solo dettaglio.
-function closeUp(g,r,horizon){
-  const w=g.canvas.width,h=g.canvas.height
+function faceCrop(w,h,r,horizon){
   const point=r.tr.at(r.s)
-  const size=Math.max(w*(r.n===0?1.77:1.93),h*1.10)
+  const size=r.n===0?Math.max(w*1.56,Math.min(w*2.05,horizon*2.58)):Math.max(w*2.26,h*1.10)
   const shift=clamp((point.x-120)/65,-1,1)
   const cx=w*(.5-.085*shift)-r.side/r.tr.width*w*.025
   // Sulle labbra teniamo il sorriso sopra la pista anche negli schermi larghi.
-  const eyeY=r.n===0?horizon-size*(194-118)/240:horizon*[0,.54,.50,.67][r.n]
+  const eyeY=r.n===0?horizon-size*(187-109)/240:horizon*[0,.54,.45,.67][r.n]
+  return {x:cx-size*122/240,y:eyeY-size*109/240,size}
+}
+function closeUp(g,r,horizon){
+  const w=g.canvas.width,h=g.canvas.height
+  const {x,y,size}=faceCrop(w,h,r,horizon)
   g.save()
-  g.translate(cx-size/2,eyeY-size*118/240)
+  g.translate(x,y)
   g.scale(size/240,size/240)
-  g.drawImage(reflections[+!!r.blink],0,0,240,240)
+  g.drawImage(r.blink?faces.blink:faces.normal,0,0,240,240)
   makeup(g,r.driver)
   g.restore()
   const {box:b}=kit(g.canvas)
@@ -153,21 +157,15 @@ function raceSurface(n){
   return c
 }
 
-let reflections,props
+let props
 function prepareChase(r){
-  reflections??=[portrait('normal',4),portrait('blink',4)]
-  props??=[sceneryItem(0),sceneryItem(1)]
-  r.chase={
-    surface:raceSurface(r.n),
-    player:racingKart(r.n,false,r.tint),
-    foe:racingKart(0,true),
-    marks:[]
-  }
+  r.gl=setupStudio()
+  r.chase={marks:[]}
 }
 function recordMark(r,drift,landing){
   const marks=r.chase.marks
   if(!landing&&marks.length&&r.s-marks.at(-1).s<.08)return
-  let lifted=!!r.jump||(r.n===1&&Math.abs(r.tr.at(r.s).x-120)<15)
+  let lifted=!!r.jump||(r.n===1&&Math.abs(r.tr.at(r.s).x-122)<13)
   marks.push({s:r.s,x:r.side,w:lifted||r.power===1?0:landing?1.42:r.power===2?1.28:drift?.62:.79})
   if(marks[0].s<r.s-9)marks.shift()
 }
@@ -200,6 +198,21 @@ function chaseView(g,r,drift){
   const shake=r.shake>0?Math.sin(r.time*77)*.017:0
   g.translate(Math.round(shake*w),0)
   g.imageSmoothingEnabled=true
+  if(r.gl){
+    const frame={w,h,horizon,eye,span,depth,project}
+    if(r.gl.draw(r,frame,drift)){
+      renderCanvas.hidden=false
+      renderCanvas.style.transform='translateX('+shake*100+'%)'
+      studioLabels(g,r,frame)
+      g.restore()
+      return
+    }
+    renderCanvas.hidden=true
+  }
+  props??=[sceneryItem(0),sceneryItem(1)]
+  chase.surface??=raceSurface(r.n)
+  chase.player??=racingKart(r.n,false,r.tint)
+  chase.foe??=racingKart(0,true)
   closeUp(g,r,horizon)
   const fade=horizon-h*.033
   b(-w*.1,fade,w*1.2,h*.11,vertical(g,fade,h*.085,'#ffc39900','#ffc39955','#ffc399'))
