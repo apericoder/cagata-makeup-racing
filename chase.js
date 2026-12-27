@@ -99,29 +99,24 @@ function sceneryItem(index){
   return c
 }
 
-// Camerino fuori fuoco, con un piano di luci per il movimento di parallasse.
-function dressingRoom(closed){
-  const c=surface(1480,680),{g,box:b,oval:o}=kit(c)
-  b(0,0,1480,680,vertical(g,0,680,'#190e24','#974050','#f39370','#ffddb1'))
-  for(let i=0;i<1480;i+=124)b(i,0,124,680,horizontal(g,i,124,'#411631','#843542','#37152a'))
-  b(236,15,1008,665,horizontal(g,236,1008,...chrome))
-  b(248,24,984,656,'#35141d')
-  g.save();g.beginPath();g.rect(329,115,822,570);g.clip()
-  b(329,115,822,570,vertical(g,115,570,'#462942','#ffad8b'))
-  g.drawImage(closed?faces.blink:faces.normal,-28,-199,1536,1536)
+// Il riflesso si muove con il kart. Le coordinate del trucco restano
+// quelle del ritratto, anche quando si inquadra un solo dettaglio.
+function closeUp(g,r,horizon){
+  const w=g.canvas.width,h=g.canvas.height
+  const point=r.tr.at(r.s)
+  const size=Math.max(w*(r.n===0?1.77:1.93),h*1.10)
+  const shift=clamp((point.x-120)/65,-1,1)
+  const cx=w*(.5-.085*shift)-r.side/r.tr.width*w*.025
+  // Sulle labbra teniamo il sorriso sopra la pista anche negli schermi larghi.
+  const eyeY=r.n===0?horizon-size*(194-118)/240:horizon*[0,.54,.50,.67][r.n]
+  g.save()
+  g.translate(cx-size/2,eyeY-size*118/240)
+  g.scale(size/240,size/240)
+  g.drawImage(reflections[+!!r.blink],0,0,240,240)
+  makeup(g,r.driver)
   g.restore()
-  const light=(x,y)=>{
-    o(x,y,36,36,'#1b0a1a')
-    o(x,y,91,91,radial(g,x,y,91,'white','#ffcd6788','#ff7b1300'))
-    o(x,y,27,27,'#fffada')
-  }
-  for(let i=0;i<9;i++)light(289+i*113,70)
-  for(let x of [289,1193])for(let i=1;i<6;i++)light(x,70+108*i)
-  b(0,0,1480,680,vertical(g,0,680,'#35081e1c','#ffbe8222','#ffc18c33','#ffbb90cc'))
-  // Sfocatura ottica precalcolata.
-  const blur=surface(1480,680),ctx=blur.getContext('2d')
-  ctx.filter='blur(8px)';ctx.drawImage(c,0,0)
-  return blur
+  const {box:b}=kit(g.canvas)
+  b(0,0,w,horizon,vertical(g,0,horizon,'#43152838','#ffdaa512','#ffd19b26'))
 }
 const roadPalettes=[
   ['#912841','#e44a67','#ff8090','#ffafb1','#e6556b','#bf3152','#811934'],
@@ -158,9 +153,9 @@ function raceSurface(n){
   return c
 }
 
-let dressing,props
+let reflections,props
 function prepareChase(r){
-  dressing??=[dressingRoom(false),dressingRoom(true)]
+  reflections??=[portrait('normal',4),portrait('blink',4)]
   props??=[sceneryItem(0),sceneryItem(1)]
   r.chase={
     surface:raceSurface(r.n),
@@ -181,8 +176,9 @@ function chaseView(g,r,drift){
   const {tr,chase}=r,{box:b,oval:o,star,path:p}=kit(g.canvas)
   const w=g.canvas.width,h=g.canvas.height,unit=w/390
   const depth=tr.speed*.72,span=w*(r.n===1?.70:r.n===2?.83:.77)
-  const slope=Math.sin(r.s/depth*.73+r.n)*.029
-  const horizon=(.295+slope)*h,eye=(.455-slope)*h,follow=r.side/tr.width*.58
+  const slope=Math.sin(r.s/depth*.73+r.n)*.016
+  const horizon=(.391+slope+(r.n===0?.033:0))*h
+  const eye=h*.775-horizon,follow=r.side/tr.width*.58
   const heading=tr.pose(r.s,0,4).rot
   // Tratti ricurvi proiettati dal punto di vista del kart. La profondità
   // dipende dalla velocità di ciascuna prova per mantenere il tempo di reazione.
@@ -203,12 +199,10 @@ function chaseView(g,r,drift){
   g.save()
   const shake=r.shake>0?Math.sin(r.time*77)*.017:0
   g.translate(Math.round(shake*w),0)
-  const bgWidth=Math.max(1.34*w,h*.82)
-  b(-w*.1,-h*.08,w*1.2,h*1.2,'#fbaf8a')
   g.imageSmoothingEnabled=true
-  const stretch=horizon+h*.148
-  g.drawImage(dressing[+!!r.blink],(w-bgWidth)/2+Math.sin(heading)*.077*w,-h*.068,bgWidth,stretch)
-  b(-w*.1,horizon-h*.08,w*1.2,h*.16,vertical(g,horizon-h*.08,h*.16,'#ffc39900','#ffd39655','#ffc398'))
+  closeUp(g,r,horizon)
+  const fade=horizon-h*.033
+  b(-w*.1,fade,w*1.2,h*.11,vertical(g,fade,h*.085,'#ffc39900','#ffc39955','#ffc399'))
   // Una striscia di texture per fetta di profondità.
   const top=Math.floor(horizon+eye*.14),bottom=Math.ceil(h*1.04)
   const stride=Math.max(2,Math.floor(h/225))
@@ -265,7 +259,8 @@ function chaseView(g,r,drift){
         g.globalAlpha*=clamp((1.02-k)*3,0,1)
         const img=props[(i+j)%2]
         o(0,0,104,17,radial(g,0,0,100,'#612932bd','#5d1b3200'))
-        g.drawImage(img,-69,-390,138,406)
+        const height=Math.min(288,.43*h/unit)
+        g.drawImage(img,-height*.174,-height*.96,height*.348,height)
       })
       place(s,sign*tr.width*.54,()=>{
         b(-2,-39,4,39,vertical(g,-39,39,'#fff8e3','#965733','#f3c08e'))

@@ -1,5 +1,5 @@
 const prefix='lipstick-rally-'+self.registration.scope+'-'
-const cacheName=prefix+'v2'
+const cacheName=prefix+'v3'
 const files=[
   './','./index.html','./style.css','./portrait.js','./art.js','./main.js',
   './race.js','./chase.js','./manifest.json','./rally.ttf','./icon-192.png','./icon-512.png'

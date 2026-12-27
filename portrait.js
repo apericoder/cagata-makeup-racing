@@ -26,8 +26,9 @@ function kit(c){
   return {g,path,box,oval,star,both}
 }
 // Coordinate condivise con le prove e con la stampa.
-function portrait(pose='normal'){
-  let c=surface(240),{g,path:p,oval:o,both,star}=kit(c)
+function portrait(pose='normal',scale=1){
+  let c=surface(240*scale),{g,path:p,oval:o,both,star}=kit(c)
+  g.scale(scale,scale)
   let orange='#f17b28',caramel='#a73933',lip='#cc2458'
   p('M44 237Q-6 235 12 188Q-8 168 17 141Q-4 125 23 95Q6 48 59 38Q82 -6 133 9Q193 -7 210 59Q237 69 222 112Q249 141 223 160Q246 172 227 195Q250 229 193 239Z',gold,ink,4)
   both(()=>{
